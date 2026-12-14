@@ -200,6 +200,38 @@ Câblage session/auth/RBAC complet, mirroring exact du pattern `apps/workspace` 
   réelle (SQLAlchemy/Alembic), groupe racine `"Employee"` auto-créé par workspace, gated
   par `hr.departments.{view,manage}` et `hr.employees.{view,manage}`.
 
+### Cadrage BFM — référentiel, dossier individuel, congés, présences (décembre 2026)
+
+Quatre lots du cadrage « BFM — RH et administration ». Les questions posées à
+Business Firm n'avaient pas de réponse : chaque lot retient l'hypothèse **réversible**,
+et la dit.
+
+- **Départements** = les équipes de premier niveau de l'organigramme. `GET
+  /hr/departments` lisait quatre lignes en dur ; il lit maintenant `groups`. Pas de
+  seconde table : deux arbres à tenir d'accord.
+- **Fonctions** (`/fonctions`, `hr.employees.view` pour lire, `hr.departments.manage`
+  pour écrire) : référentiel distinct de `job_title`, qui reste l'intitulé libre du
+  poste. Une fonction s'archive, ne se supprime pas.
+- **Dossier individuel** : matricule (unique par workspace), naissance, sexe,
+  nationalité, état civil, pièce d'identité, embauche, contact d'urgence — tiroir
+  `EmployeeDossierEditDrawer`. **Archiver** retire le dossier des listes et des
+  effectifs sans rien effacer, et se défait (`/archiver`, `/desarchiver`). La liste des
+  employés bascule « En poste / Archivés ».
+- **Congés** (`/conges`) : l'agent pose les siens (aucune permission, comme son
+  dossier) ; la demande part dans le circuit `hr.leave_request` si le workspace en a
+  publié un — alors c'est lui qui décide, et l'écran ne propose pas « Approuver ».
+  Sinon un détenteur de `hr.leaves.manage` décide à l'écran. La RH peut aussi
+  **enregistrer** un congé déjà accordé : il naît approuvé. Jours **ouvrés** comptés
+  (lun.–ven.), fériés non retirés. L'accueil montre les vraies demandes en attente (les
+  données de démo ont disparu).
+- **Présences** (`/presences`, `hr.attendance.{view,manage}`) : relevé d'une journée
+  saisi par un responsable (hypothèse de la question 3), un agent en congé approuvé est
+  signalé sans ligne. Onglet **Synthèse** par période — elle compte aussi les jours
+  **non relevés**, sans quoi un oubli passerait pour une présence. Elle alimentera le
+  rapport « État des présences et absences ».
+- `parseResponse` lit maintenant `detail` (FastAPI) : les messages métier (« Le
+  matricule … est déjà attribué ») arrivaient en « Une erreur est survenue ».
+
 ### Démo ApprovalFlow — `/demo-approval`
 
 `app/demo-approval/page.tsx` — démonstration **mode 1** d'intégration du service

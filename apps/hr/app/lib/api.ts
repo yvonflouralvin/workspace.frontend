@@ -13,14 +13,17 @@ async function parseResponse(response: Response) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new ApiError(data.message ?? "Une erreur est survenue", response.status);
+    // FastAPI répond `detail` : sans cette lecture, « Le matricule BF-001 est
+    // déjà attribué » arrivait à l'écran sous la forme « Une erreur est survenue ».
+    const detail = typeof data.detail === "string" ? data.detail : null;
+    throw new ApiError(data.message ?? detail ?? "Une erreur est survenue", response.status);
   }
 
   return data;
 }
 
 export async function listDepartments(): Promise<{
-  departments: { id: number; name: string; headcount: number }[];
+  departments: { id: number; name: string; headcount: number; manager_id: number | null }[];
 }> {
   const response = await apiFetch("/api/departments");
 
@@ -72,10 +75,39 @@ export interface Employee {
   group_id: number;
   group_name: string;
   job_title: string | null;
+  fonction_id: number | null;
+  fonction_name: string | null;
   address: string | null;
   phone: string | null;
+  matricule: string | null;
+  date_naissance: string | null;
+  lieu_naissance: string | null;
+  sexe: "F" | "M" | null;
+  nationalite: string | null;
+  etat_civil: string | null;
+  numero_piece_identite: string | null;
+  date_embauche: string | null;
+  contact_urgence_nom: string | null;
+  contact_urgence_telephone: string | null;
+  archived_at: string | null;
+  motif_archivage: string | null;
   user_id: number | null;
   linked_account_email: string | null;
+}
+
+/** Ce que le dossier individuel ajoute à l'identité — éditable d'un bloc. */
+export interface DossierIndividuel {
+  fonction_id?: number | null;
+  matricule?: string | null;
+  date_naissance?: string | null;
+  lieu_naissance?: string | null;
+  sexe?: "F" | "M" | null;
+  nationalite?: string | null;
+  etat_civil?: string | null;
+  numero_piece_identite?: string | null;
+  date_embauche?: string | null;
+  contact_urgence_nom?: string | null;
+  contact_urgence_telephone?: string | null;
 }
 
 export async function getRootGroup(): Promise<GroupDetail> {
@@ -115,8 +147,8 @@ export async function updateGroup(
   return parseResponse(response);
 }
 
-export async function listEmployees(): Promise<Employee[]> {
-  const response = await apiFetch("/api/employees");
+export async function listEmployees(options: { archives?: boolean } = {}): Promise<Employee[]> {
+  const response = await apiFetch(options.archives ? "/api/employees?archives=true" : "/api/employees");
 
   return parseResponse(response);
 }
@@ -129,7 +161,7 @@ export async function getEmployee(id: number): Promise<Employee> {
 
 export async function updateEmployee(
   id: number,
-  data: {
+  data: DossierIndividuel & {
     first_name?: string;
     last_name?: string;
     email?: string;
@@ -144,7 +176,7 @@ export async function updateEmployee(
   return parseResponse(response);
 }
 
-export async function createEmployee(data: {
+export async function createEmployee(data: DossierIndividuel & {
   first_name: string;
   last_name: string;
   email: string;
@@ -295,6 +327,209 @@ export async function unlinkEmployeeAccount(employeeId: number): Promise<Employe
   const response = await apiFetch(`/api/employees/${employeeId}/account-link`, {
     method: "DELETE",
   });
+
+  return parseResponse(response);
+}
+
+// ── Dossier : archivage ────────────────────────────────────────────────────
+
+export async function archiveEmployee(id: number, motif: string | null): Promise<Employee> {
+  const response = await apiFetch(`/api/employees/${id}/archiver`, {
+    method: "POST",
+    body: { motif },
+  });
+
+  return parseResponse(response);
+}
+
+export async function unarchiveEmployee(id: number): Promise<Employee> {
+  const response = await apiFetch(`/api/employees/${id}/desarchiver`, { method: "POST", body: {} });
+
+  return parseResponse(response);
+}
+
+// ── Référentiel : fonctions ────────────────────────────────────────────────
+
+export interface Fonction {
+  id: number;
+  name: string;
+  description: string | null;
+  archived_at: string | null;
+  effectif: number;
+}
+
+export async function listFonctions(options: { archivees?: boolean } = {}): Promise<Fonction[]> {
+  const response = await apiFetch(options.archivees ? "/api/fonctions?archivees=true" : "/api/fonctions");
+
+  return parseResponse(response);
+}
+
+export async function createFonction(data: { name: string; description?: string | null }): Promise<Fonction> {
+  const response = await apiFetch("/api/fonctions", { method: "POST", body: data });
+
+  return parseResponse(response);
+}
+
+export async function updateFonction(
+  id: number,
+  data: { name?: string; description?: string | null }
+): Promise<Fonction> {
+  const response = await apiFetch(`/api/fonctions/${id}`, { method: "PATCH", body: data });
+
+  return parseResponse(response);
+}
+
+export async function setFonctionArchivee(id: number, archivee: boolean): Promise<Fonction> {
+  const response = await apiFetch(`/api/fonctions/${id}/${archivee ? "archiver" : "desarchiver"}`, {
+    method: "POST",
+    body: {},
+  });
+
+  return parseResponse(response);
+}
+
+// ── Congés et permissions ──────────────────────────────────────────────────
+
+export type StatutConge = "EN_ATTENTE" | "APPROUVE" | "REFUSE" | "ANNULE";
+
+export interface Conge {
+  id: number;
+  employee_id: number;
+  employee_name: string;
+  type_conge: string;
+  type_libelle: string;
+  date_debut: string;
+  date_fin: string;
+  jours_ouvres: number;
+  motif: string | null;
+  statut: StatutConge;
+  par_circuit: boolean;
+  decide_le: string | null;
+  commentaire_decision: string | null;
+  created_at: string;
+}
+
+export interface CongeDemande {
+  type_conge: string;
+  date_debut: string;
+  date_fin: string;
+  motif?: string | null;
+}
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export async function listTypesConge(): Promise<Option[]> {
+  const response = await apiFetch("/api/conges/types");
+
+  return parseResponse(response);
+}
+
+export async function listMesConges(): Promise<Conge[]> {
+  const response = await apiFetch("/api/conges/mine");
+
+  return parseResponse(response);
+}
+
+export async function demanderConge(data: CongeDemande): Promise<Conge> {
+  const response = await apiFetch("/api/conges/mine", { method: "POST", body: data });
+
+  return parseResponse(response);
+}
+
+export async function listConges(filtres: { statut?: StatutConge; employee_id?: number; annee?: number } = {}): Promise<Conge[]> {
+  const params = new URLSearchParams();
+  if (filtres.statut) params.set("statut", filtres.statut);
+  if (filtres.employee_id !== undefined) params.set("employee_id", String(filtres.employee_id));
+  if (filtres.annee !== undefined) params.set("annee", String(filtres.annee));
+  const qs = params.toString();
+  const response = await apiFetch(qs ? `/api/conges?${qs}` : "/api/conges");
+
+  return parseResponse(response);
+}
+
+export async function enregistrerConge(data: CongeDemande & { employee_id: number }): Promise<Conge> {
+  const response = await apiFetch("/api/conges", { method: "POST", body: data });
+
+  return parseResponse(response);
+}
+
+export async function deciderConge(
+  id: number,
+  decision: "approve" | "reject",
+  commentaire?: string | null
+): Promise<Conge> {
+  const response = await apiFetch(`/api/conges/${id}/decision`, {
+    method: "POST",
+    body: { decision, commentaire: commentaire ?? null },
+  });
+
+  return parseResponse(response);
+}
+
+export async function annulerConge(id: number): Promise<Conge> {
+  const response = await apiFetch(`/api/conges/${id}/annuler`, { method: "POST", body: {} });
+
+  return parseResponse(response);
+}
+
+// ── Présences ──────────────────────────────────────────────────────────────
+
+export type StatutPresence = "PRESENT" | "RETARD" | "ABSENT" | "ABSENCE_JUSTIFIEE";
+
+export interface LignePresence {
+  employee_id: number;
+  employee_name: string;
+  matricule: string | null;
+  group_name: string;
+  statut: StatutPresence | null;
+  heure_arrivee: string | null;
+  commentaire: string | null;
+  conge: string | null;
+}
+
+export interface Releve {
+  jour: string;
+  lignes: LignePresence[];
+}
+
+export async function getReleve(jour: string): Promise<Releve> {
+  const response = await apiFetch(`/api/presences?jour=${jour}`);
+
+  return parseResponse(response);
+}
+
+export async function enregistrerReleve(
+  jour: string,
+  lignes: { employee_id: number; statut: StatutPresence | null; heure_arrivee?: string | null; commentaire?: string | null }[]
+): Promise<Releve> {
+  const response = await apiFetch("/api/presences", { method: "PUT", body: { jour, lignes } });
+
+  return parseResponse(response);
+}
+
+export interface SyntheseLigne {
+  employee_id: number;
+  employee_name: string;
+  present: number;
+  retard: number;
+  absent: number;
+  absence_justifiee: number;
+  jours_conge: number;
+  non_releves: number;
+}
+
+export interface Synthese {
+  debut: string;
+  fin: string;
+  jours_ouvres: number;
+  lignes: SyntheseLigne[];
+}
+
+export async function getSynthesePresences(debut: string, fin: string): Promise<Synthese> {
+  const response = await apiFetch(`/api/presences/synthese?debut=${debut}&fin=${fin}`);
 
   return parseResponse(response);
 }

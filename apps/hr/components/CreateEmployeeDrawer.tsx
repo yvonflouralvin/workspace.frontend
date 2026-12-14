@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RightDrawer } from "@repo/ui/RightDrawer";
 import { GraphQLSelect } from "@repo/ui/GraphQLSelect";
-import { createEmployee, ApiError, type Employee } from "@/app/lib/api";
+import { createEmployee, listFonctions, ApiError, type Employee, type Fonction } from "@/app/lib/api";
 
 interface GroupRecord {
   id: number;
@@ -35,6 +35,14 @@ export function CreateEmployeeDrawer({
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [groupId, setGroupId] = useState<number | null>(null);
+  const [matricule, setMatricule] = useState("");
+  const [dateEmbauche, setDateEmbauche] = useState("");
+  const [fonctionId, setFonctionId] = useState<number | null>(null);
+  const [fonctions, setFonctions] = useState<Fonction[]>([]);
+
+  useEffect(() => {
+    listFonctions().then(setFonctions).catch(() => {});
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -53,6 +61,9 @@ export function CreateEmployeeDrawer({
         job_title: jobTitle || undefined,
         address: address || undefined,
         phone: phone || undefined,
+        matricule: matricule || null,
+        date_embauche: dateEmbauche || null,
+        fonction_id: fonctionId,
       });
       onCreated(employee);
       onClose();
@@ -104,8 +115,45 @@ export function CreateEmployeeDrawer({
           />
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-on-surface">Matricule</label>
+            <input
+              type="text"
+              value={matricule}
+              onChange={(e) => setMatricule(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm text-on-surface"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-on-surface">Date d&apos;embauche</label>
+            <input
+              type="date"
+              value={dateEmbauche}
+              onChange={(e) => setDateEmbauche(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm text-on-surface"
+            />
+          </div>
+        </div>
+
         <div className="space-y-1">
           <label className="text-sm font-medium text-on-surface">Fonction</label>
+          <select
+            value={fonctionId ?? ""}
+            onChange={(e) => setFonctionId(Number(e.target.value) || null)}
+            className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm text-on-surface"
+          >
+            <option value="">— Aucune —</option>
+            {fonctions.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-sm font-medium text-on-surface">Intitulé du poste</label>
           <input
             type="text"
             value={jobTitle}

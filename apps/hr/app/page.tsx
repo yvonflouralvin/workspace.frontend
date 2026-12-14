@@ -16,8 +16,12 @@ import {
   getRootGroup,
   listGroupOptions,
   listEmployees,
+  listConges,
+  deciderConge,
+  type Conge,
   type GroupDetail,
 } from "./lib/api";
+import { formatDate } from "./lib/dates";
 import {
   PeopleAltOutlined,
   AccountTreeOutlined,
@@ -31,19 +35,18 @@ const SECTION_LABEL = "text-label-sm uppercase text-outline";
 // Palette d'accents pour les barres d'effectif — stable par rang.
 const BAR_COLORS = ["#3525cd", "#006c49", "#004598", "#7c3aed", "#0e7490", "#a16207"];
 
-// Congés en attente — DONNÉES SIMULÉES en attendant le service réel (cf. la
-// note d'endpoints). À remplacer par un fetch dès que l'API congés existe.
-const CONGES_DEMO = [
-  { id: 1, name: "Aline Mbaki", dates: "12 – 16 août", color: "#7c3aed" },
-  { id: 2, name: "Serge Ilunga", dates: "19 – 23 août", color: "#0e7490" },
-  { id: 3, name: "Josée Kalonji", dates: "26 – 27 août", color: "#9a3412" },
-];
+function periode(debut: string, fin: string): string {
+  return debut === fin ? formatDate(debut) : `${formatDate(debut)} – ${formatDate(fin)}`;
+}
 
 function Departements() {
   const { can } = usePermissions();
   const activeWorkspace = useSessionStore((s) => s.activeWorkspace);
   const canView = can("hr.departments.view");
   const canViewEmployees = can("hr.employees.view");
+  const canViewLeaves = can("hr.leaves.view");
+  const canManageLeaves = can("hr.leaves.manage");
+  const [enAttente, setEnAttente] = useState<Conge[] | null>(null);
 
   const [root, setRoot] = useState<GroupDetail | null>(null);
   const [groupCount, setGroupCount] = useState<number | null>(null);
@@ -71,6 +74,22 @@ function Departements() {
       .then((emps) => setLinkedCount(emps.filter((e) => e.user_id !== null).length))
       .catch(() => {});
   }, [canViewEmployees]);
+
+  useEffect(() => {
+    if (!canViewLeaves) return;
+    listConges({ statut: "EN_ATTENTE" })
+      .then(setEnAttente)
+      .catch(() => setEnAttente([]));
+  }, [canViewLeaves]);
+
+  async function decider(c: Conge, decision: "approve" | "reject") {
+    try {
+      await deciderConge(c.id, decision);
+      setEnAttente((l) => (l ?? []).filter((x) => x.id !== c.id));
+    } catch {
+      setError("La décision n'a pas pu être enregistrée.");
+    }
+  }
 
   // L'effectif total se lit sur la racine : elle porte le compte de ses enfants.
   const effectif = useMemo(() => {
@@ -201,51 +220,63 @@ function Departements() {
           </section>
 
           <div className="flex flex-col gap-6">
-            <section>
-              <div className="flex items-center gap-2 mb-2.5">
-                <h2 className={SECTION_LABEL}>Congés en attente</h2>
-                <span className="inline-flex items-center rounded-full bg-locked-container px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-locked">
-                  Démo
-                </span>
-              </div>
-              <div className="flex flex-col gap-2.5">
-                {CONGES_DEMO.map((l) => (
-                  <div
-                    key={l.id}
-                    className="rounded-2xl border border-outline-soft bg-surface-container-lowest p-3.5"
-                  >
-                    <div className="flex items-center gap-2.5 mb-3">
-                      <Avatar name={l.name} letters={2} size={30} variant="solid" color={l.color} />
-                      <div className="min-w-0">
-                        <p className="text-body-sm font-medium text-on-surface truncate">{l.name}</p>
-                        <p className="text-label-md text-outline">{l.dates}</p>
+            {canViewLeaves && (
+              <section>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h2 className={SECTION_LABEL}>Congés en attente</h2>
+                  <Link href="/conges" className="text-label-md font-semibold text-primary hover:underline">
+                    Tout voir
+                  </Link>
+                </div>
+                {enAttente === null ? (
+                  <p className="text-body-sm text-on-surface-variant">Chargement…</p>
+                ) : enAttente.length === 0 ? (
+                  <p className="rounded-2xl border border-outline-soft bg-surface-container-lowest px-4 py-5 text-body-sm text-on-surface-variant text-center">
+                    Aucune demande en attente.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {enAttente.slice(0, 4).map((l, i) => (
+                      <div
+                        key={l.id}
+                        className="rounded-2xl border border-outline-soft bg-surface-container-lowest p-3.5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Avatar name={l.employee_name} letters={2} size={30} variant="solid" color={BAR_COLORS[i % BAR_COLORS.length]} />
+                          <div className="min-w-0">
+                            <p className="text-body-sm font-medium text-on-surface truncate">{l.employee_name}</p>
+                            <p className="text-label-md text-outline">
+                              {l.type_libelle} · {periode(l.date_debut, l.date_fin)}
+                            </p>
+                          </div>
+                        </div>
+                        {canManageLeaves && !l.par_circuit && (
+                          <div className="flex gap-2 mt-3">
+                            <button
+                              type="button"
+                              onClick={() => decider(l, "reject")}
+                              className="flex-1 h-8 rounded-lg border border-outline-soft text-label-md font-semibold text-on-surface-variant hover:bg-surface-container"
+                            >
+                              Refuser
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => decider(l, "approve")}
+                              className="flex-1 h-8 rounded-lg bg-secondary text-on-primary text-label-md font-semibold"
+                            >
+                              Approuver
+                            </button>
+                          </div>
+                        )}
+                        {l.par_circuit && (
+                          <p className="text-label-md text-on-surface-variant mt-2">Suit le circuit d&apos;approbation.</p>
+                        )}
                       </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled
-                        title="Données simulées — intégration des congés à venir"
-                        className="flex-1 h-8 rounded-lg border border-outline-soft text-label-md font-semibold text-on-surface-variant opacity-70 cursor-not-allowed"
-                      >
-                        Refuser
-                      </button>
-                      <button
-                        type="button"
-                        disabled
-                        title="Données simulées — intégration des congés à venir"
-                        className="flex-1 h-8 rounded-lg bg-secondary text-on-primary text-label-md font-semibold opacity-70 cursor-not-allowed"
-                      >
-                        Approuver
-                      </button>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <p className="text-label-md text-outline mt-2">
-                Données simulées — l&apos;intégration des congés arrivera avec le service dédié.
-              </p>
-            </section>
+                )}
+              </section>
+            )}
 
             <section>
               <h2 className={`${SECTION_LABEL} mb-2.5`}>Effectif par département</h2>

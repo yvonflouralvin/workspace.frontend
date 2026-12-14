@@ -12,7 +12,11 @@ import {
   CheckOutlined,
   UploadFileOutlined,
   SupervisorAccountOutlined,
+  Inventory2Outlined,
+  UnarchiveOutlined,
 } from "@mui/icons-material";
+import { createPortal } from "react-dom";
+import { ConfirmDialog } from "@repo/ui/ConfirmDialog";
 import { usePermissions } from "@repo/auth/hooks/usePermissions";
 import { Avatar } from "@repo/ui/Avatar";
 import { Tabs } from "@repo/ui/Tabs";
@@ -24,7 +28,11 @@ import {
   employeeDocumentContentUrl,
   listEmployeeContracts,
   unlinkEmployeeAccount,
+  archiveEmployee,
+  unarchiveEmployee,
+  listConges,
   ApiError,
+  type Conge,
   type Employee,
   type EmployeeSummary,
   type EmployeeDocument,
@@ -32,6 +40,7 @@ import {
 } from "@/app/lib/api";
 import { EmployeeGeneralEditDrawer } from "@/components/EmployeeGeneralEditDrawer";
 import { EmployeeBasicInfoEditDrawer } from "@/components/EmployeeBasicInfoEditDrawer";
+import { EmployeeDossierEditDrawer } from "@/components/EmployeeDossierEditDrawer";
 import { AccountLinkDrawer } from "@/components/AccountLinkDrawer";
 import {
   EmployeeDocumentUploadDrawer,
@@ -108,6 +117,13 @@ function formatDate(value: string | null): string {
   return `${day}/${month}/${year}`;
 }
 
+const CONGE_STATUT: Record<Conge["statut"], string> = {
+  EN_ATTENTE: "En attente",
+  APPROUVE: "Approuvé",
+  REFUSE: "Refusé",
+  ANNULE: "Annulé",
+};
+
 function InfoRow({
   label,
   value,
@@ -142,6 +158,7 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
   const canManageDocuments = can("hr.documents.manage");
   const canViewContracts = can("hr.contracts.view");
   const canManageContracts = can("hr.contracts.manage");
+  const canViewLeaves = can("hr.leaves.view");
 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [manager, setManager] = useState<EmployeeSummary | null>(null);
@@ -151,6 +168,10 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
   const [showBasicEdit, setShowBasicEdit] = useState(false);
   const [showAccountLink, setShowAccountLink] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
+  const [showDossierEdit, setShowDossierEdit] = useState(false);
+  const [archivage, setArchivage] = useState<{ motif: string; busy: boolean } | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [conges, setConges] = useState<Conge[] | null>(null);
 
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
@@ -210,6 +231,36 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
       .finally(() => setContractsLoading(false));
   }, [employeeId, canViewContracts]);
 
+  useEffect(() => {
+    if (!canViewLeaves) return;
+    listConges({ employee_id: employeeId })
+      .then(setConges)
+      .catch(() => setConges([]));
+  }, [employeeId, canViewLeaves]);
+
+  async function confirmerArchivage() {
+    if (!archivage || !employee) return;
+    setArchivage({ ...archivage, busy: true });
+    setArchiveError(null);
+    try {
+      setEmployee(await archiveEmployee(employee.id, archivage.motif.trim() || null));
+    } catch (err) {
+      setArchiveError(err instanceof ApiError ? err.message : "Une erreur est survenue");
+    } finally {
+      setArchivage(null);
+    }
+  }
+
+  async function handleUnarchive() {
+    if (!employee) return;
+    setArchiveError(null);
+    try {
+      setEmployee(await unarchiveEmployee(employee.id));
+    } catch (err) {
+      setArchiveError(err instanceof ApiError ? err.message : "Une erreur est survenue");
+    }
+  }
+
   async function handleDeleteDocument(documentId: number) {
     if (!window.confirm("Supprimer ce document ?")) return;
     try {
@@ -249,13 +300,19 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
 
   const fullName = `${employee.first_name} ${employee.last_name}`.trim();
   const linked = employee.user_id !== null;
-  const subtitle = [employee.job_title, employee.group_name].filter(Boolean).join(" · ");
+  const subtitle = [employee.matricule, employee.fonction_name ?? employee.job_title, employee.group_name]
+    .filter(Boolean)
+    .join(" · ");
+  const archived = employee.archived_at !== null;
+  const editDossier = canManage ? () => setShowDossierEdit(true) : undefined;
 
   const infosTab = (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 items-start">
+      <div className="flex flex-col gap-4">
       <div className="rounded-2xl border border-outline-soft bg-surface-container-lowest px-5">
+        <InfoRow label="Fonction" value={employee.fonction_name} onEdit={editDossier} />
         <InfoRow
-          label="Fonction"
+          label="Intitulé du poste"
           value={employee.job_title}
           onEdit={canManage ? () => setShowBasicEdit(true) : undefined}
         />
@@ -279,6 +336,39 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
           value={employee.phone}
           onEdit={canManage ? () => setShowGeneralEdit(true) : undefined}
         />
+      </div>
+
+      <div className="rounded-2xl border border-outline-soft bg-surface-container-lowest px-5">
+        <p className="text-label-sm uppercase text-outline pt-4 pb-1">Dossier individuel</p>
+        <InfoRow label="Matricule" value={employee.matricule} onEdit={editDossier} />
+        <InfoRow label="Embauche" value={employee.date_embauche ? formatDate(employee.date_embauche) : null} onEdit={editDossier} />
+        <InfoRow
+          label="Naissance"
+          value={
+            employee.date_naissance || employee.lieu_naissance
+              ? [employee.date_naissance ? formatDate(employee.date_naissance) : null, employee.lieu_naissance]
+                  .filter(Boolean)
+                  .join(" à ")
+              : null
+          }
+          onEdit={editDossier}
+        />
+        <InfoRow
+          label="Sexe"
+          value={employee.sexe === "F" ? "Féminin" : employee.sexe === "M" ? "Masculin" : null}
+          onEdit={editDossier}
+        />
+        <InfoRow label="État civil" value={employee.etat_civil} onEdit={editDossier} />
+        <InfoRow label="Nationalité" value={employee.nationalite} onEdit={editDossier} />
+        <InfoRow label="Pièce d'identité" value={employee.numero_piece_identite} onEdit={editDossier} />
+        <InfoRow
+          label="Contact d'urgence"
+          value={
+            [employee.contact_urgence_nom, employee.contact_urgence_telephone].filter(Boolean).join(" · ") || null
+          }
+          onEdit={editDossier}
+        />
+      </div>
       </div>
 
       <div className="flex flex-col gap-4">
@@ -453,6 +543,33 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
     </div>
   );
 
+  const congesTab = (
+    <div>
+      {conges === null ? (
+        <p className="text-body-sm text-on-surface-variant">Chargement…</p>
+      ) : conges.length === 0 ? (
+        <p className="text-body-sm text-on-surface-variant">Aucun congé enregistré.</p>
+      ) : (
+        <div className="rounded-2xl border border-outline-soft bg-surface-container-lowest overflow-hidden">
+          {conges.map((c) => (
+            <div key={c.id} className="flex items-center gap-3 px-4 py-3 border-b border-hairline last:border-b-0">
+              <div className="flex-1 min-w-0">
+                <p className="text-body-md font-medium text-on-surface">{c.type_libelle}</p>
+                <p className="text-label-md text-outline">
+                  Du {formatDate(c.date_debut)} au {formatDate(c.date_fin)} · {c.jours_ouvres} j ouvré
+                  {c.jours_ouvres > 1 ? "s" : ""}
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant whitespace-nowrap">
+                {CONGE_STATUT[c.statut]}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   const documentsByCategory = DOCUMENT_CATEGORIES.map((cat) => ({
     ...cat,
     docs: documents.filter((d) => (d.category ?? "other") === cat.value),
@@ -572,6 +689,15 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
           )}
           {canManage && (
             <button
+              onClick={() => (archived ? handleUnarchive() : setArchivage({ motif: "", busy: false }))}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-outline-soft bg-surface-container-lowest text-body-sm font-semibold text-on-surface-variant hover:bg-surface-container-low transition-colors"
+            >
+              {archived ? <UnarchiveOutlined style={{ fontSize: 16 }} /> : <Inventory2Outlined style={{ fontSize: 16 }} />}
+              {archived ? "Désarchiver" : "Archiver"}
+            </button>
+          )}
+          {canManage && (
+            <button
               onClick={() => setShowBasicEdit(true)}
               title="Modifier les informations"
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-outline-soft bg-surface-container-lowest text-body-sm font-semibold text-on-surface-variant hover:bg-surface-container-low transition-colors"
@@ -583,13 +709,61 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
         </div>
       </div>
 
+      {archiveError && (
+        <p className="text-body-sm text-error bg-error-container/40 rounded-lg px-3 py-2">{archiveError}</p>
+      )}
+      {archived && (
+        <p className="text-body-sm text-on-surface bg-locked-container rounded-xl px-4 py-3">
+          Dossier archivé le {new Date(employee.archived_at as string).toLocaleDateString("fr-FR")}
+          {employee.motif_archivage ? ` — ${employee.motif_archivage}` : ""}. Il n&apos;apparaît plus dans
+          les listes ni dans les effectifs ; rien n&apos;a été effacé.
+        </p>
+      )}
+
       <Tabs
         tabs={[
           { key: "infos", label: "Infos", content: infosTab },
           { key: "contrats", label: "Contrats", content: contratsTab },
+          ...(canViewLeaves ? [{ key: "conges", label: "Congés", content: congesTab }] : []),
           { key: "documents", label: "Documents", content: documentsTab },
         ]}
       />
+
+      {showDossierEdit && (
+        <EmployeeDossierEditDrawer
+          employee={employee}
+          onClose={() => setShowDossierEdit(false)}
+          onSaved={setEmployee}
+        />
+      )}
+
+      {archivage &&
+        createPortal(
+          <ConfirmDialog
+            title={`Archiver le dossier de ${fullName} ?`}
+            tone="primary"
+            confirmLabel="Archiver"
+            busy={archivage.busy}
+            message={
+              <div className="space-y-3">
+                <p>
+                  Le dossier sort des listes et des effectifs. Contrats, documents et congés restent
+                  consultables, et le geste se défait.
+                </p>
+                <input
+                  autoFocus
+                  value={archivage.motif}
+                  onChange={(e) => setArchivage({ ...archivage, motif: e.target.value })}
+                  placeholder="Motif (fin de contrat, départ…)"
+                  className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm text-on-surface"
+                />
+              </div>
+            }
+            onConfirm={confirmerArchivage}
+            onCancel={() => setArchivage(null)}
+          />,
+          document.body
+        )}
 
       {showGeneralEdit && (
         <EmployeeGeneralEditDrawer

@@ -103,7 +103,7 @@ export function EmployeeBasicInfoEditDrawer({
         </div>
 
         <div className="space-y-1">
-          <label className="text-sm font-medium text-on-surface">Fonction</label>
+          <label className="text-sm font-medium text-on-surface">Intitulé du poste</label>
           <input
             type="text"
             value={jobTitle}

@@ -34,11 +34,12 @@ export default function EmployeesPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [archives, setArchives] = useState(false);
 
   function fetchData() {
     setLoading(true);
     setError(null);
-    listEmployees()
+    listEmployees({ archives })
       .then(setEmployees)
       .catch(() => setError("Impossible de charger les employés."))
       .finally(() => setLoading(false));
@@ -48,7 +49,7 @@ export default function EmployeesPage() {
     if (!canView) { setLoading(false); return; }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canView]);
+  }, [canView, archives]);
 
   const linkedCount = useMemo(
     () => employees.filter((e) => e.user_id !== null).length,
@@ -59,7 +60,7 @@ export default function EmployeesPage() {
     const q = search.trim().toLowerCase();
     if (!q) return employees;
     return employees.filter((e) =>
-      [`${e.first_name} ${e.last_name}`, e.email, e.group_name, e.job_title ?? ""]
+      [`${e.first_name} ${e.last_name}`, e.email, e.group_name, e.job_title ?? "", e.fonction_name ?? "", e.matricule ?? ""]
         .some((v) => v.toLowerCase().includes(q))
     );
   }, [employees, search]);
@@ -73,7 +74,9 @@ export default function EmployeesPage() {
             <p className="text-body-md text-on-surface-variant mt-0.5">
               {loading
                 ? "Effectif du workspace."
-                : `${employees.length} employé${employees.length > 1 ? "s" : ""} · ${linkedCount} rattaché${linkedCount > 1 ? "s" : ""} à un compte`}
+                : archives
+                  ? `${employees.length} dossier${employees.length > 1 ? "s" : ""} archivé${employees.length > 1 ? "s" : ""}`
+                  : `${employees.length} employé${employees.length > 1 ? "s" : ""} · ${linkedCount} rattaché${linkedCount > 1 ? "s" : ""} à un compte`}
             </p>
           </div>
           {canManage && (
@@ -88,12 +91,30 @@ export default function EmployeesPage() {
         </div>
 
         {canView && (
-          <SearchField
-            value={search}
-            onChange={setSearch}
-            placeholder="Rechercher un employé…"
-            className="w-full md:w-[300px]"
-          />
+          <div className="flex items-center gap-3 flex-wrap">
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Rechercher un employé…"
+              className="w-full md:w-[300px]"
+            />
+            <div className="inline-flex rounded-lg border border-outline-soft p-0.5 bg-surface-container-lowest">
+              {[
+                { valeur: false, label: "En poste" },
+                { valeur: true, label: "Archivés" },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  onClick={() => setArchives(o.valeur)}
+                  className={`h-8 px-3 rounded-md text-label-md font-semibold transition-colors ${
+                    archives === o.valeur ? "bg-primary text-on-primary" : "text-on-surface-variant hover:bg-surface-container"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {!canView && (
@@ -123,7 +144,11 @@ export default function EmployeesPage() {
           <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant gap-3">
             <PeopleAltOutlined style={{ fontSize: 48 }} className="text-outline-variant" />
             <p className="text-body-md">
-              {search ? `Aucun résultat pour « ${search} ».` : "Aucun employé pour le moment."}
+              {search
+                ? `Aucun résultat pour « ${search} ».`
+                : archives
+                  ? "Aucun dossier archivé."
+                  : "Aucun employé pour le moment."}
             </p>
           </div>
         )}
@@ -157,7 +182,7 @@ export default function EmployeesPage() {
                           {fullName || "—"}
                         </span>
                         <span className="block text-label-md text-outline truncate">
-                          {e.job_title || e.email}
+                          {[e.matricule, e.fonction_name ?? e.job_title].filter(Boolean).join(" · ") || e.email}
                         </span>
                       </span>
                       <AccountBadge linked={linked} />
@@ -175,7 +200,7 @@ export default function EmployeesPage() {
                           {fullName || "—"}
                         </span>
                         <span className="block text-label-md text-outline truncate">
-                          {e.job_title || e.email}
+                          {[e.matricule, e.fonction_name ?? e.job_title].filter(Boolean).join(" · ") || e.email}
                         </span>
                       </span>
                     </span>

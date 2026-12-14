@@ -17,6 +17,9 @@ import {
   CorporateFareOutlined,
   AccountTreeOutlined,
   SettingsOutlined,
+  EventAvailableOutlined,
+  FactCheckOutlined,
+  BadgeOutlined,
 } from "@mui/icons-material";
 import type { NavItem } from "@repo/ui/types/shell";
 import { menuDeSession } from "@repo/ui/shell/AccueilApp";
@@ -31,6 +34,11 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Départements", href: "/", icon: <CorporateFareOutlined style={{ fontSize: 20 }} />, exact: true, permission: "hr.departments.view" },
   { label: "Organigramme", href: "/groups", icon: <AccountTreeOutlined style={{ fontSize: 20 }} />, permission: "hr.departments.view" },
   { label: "Employés", href: "/employees", icon: <PeopleAltOutlined style={{ fontSize: 20 }} />, permission: "hr.employees.view" },
+  { label: "Fonctions", href: "/fonctions", icon: <BadgeOutlined style={{ fontSize: 20 }} />, permission: "hr.employees.view" },
+  // Sans permission : chaque agent pose ses propres congés, comme il lit son
+  // propre dossier. La page montre le reste à qui a `hr.leaves.view`.
+  { label: "Congés", href: "/conges", icon: <EventAvailableOutlined style={{ fontSize: 20 }} /> },
+  { label: "Présences", href: "/presences", icon: <FactCheckOutlined style={{ fontSize: 20 }} />, permission: "hr.attendance.view" },
   { label: "Paramètres", href: "/parametres", icon: <SettingsOutlined style={{ fontSize: 20 }} />, permission: "hr.contracts.manage" },
 ];
 

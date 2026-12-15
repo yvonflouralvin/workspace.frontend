@@ -232,6 +232,30 @@ et la dit.
 - `parseResponse` lit maintenant `detail` (FastAPI) : les messages métier (« Le
   matricule … est déjà attribué ») arrivaient en « Une erreur est survenue ».
 
+### Cadrage BFM — carrière, recrutement, rapports (décembre 2026)
+
+Lots 6, 7 et 5 du cadrage. Même règle que les précédents : hypothèses réversibles,
+écrites.
+
+- **Carrière** (`hr.careers.{view,manage}`) : évaluations, formations, sanctions et
+  départ dans **une seule table** (`evenements_carriere`) — c'est un parcours, on le
+  relit dans l'ordre. Onglet « Carrière » de la fiche + vue `/carriere` (l'année, tous
+  agents). Catégories et appréciations en listes fermées (valeurs courantes, à
+  reprendre avec Business Firm). **Le départ a sa propre route** et archive le dossier
+  dans la même transaction ; il ne se supprime pas, désarchiver réintègre l'agent.
+  Gestionnaire RH lit, ne sanctionne pas.
+- **Recrutement** (`/recrutement`, `hr.recruitment.{view,manage}`) : postes ouverts
+  (fonction, équipe d'arrivée, nombre de postes) et candidatures par étape. Une
+  candidature **n'est pas un agent** (table à part, hors effectif). **Embaucher** crée
+  le dossier depuis la candidature et le poste, exige en plus `hr.employees.manage`,
+  et passe le poste à « Pourvu » quand le nombre est atteint.
+- **Rapports** : le RH est fournisseur du dashboard (`routers/internal_reporting.py`,
+  déclaré au boot) — effectif par département/fonction, situation des contrats
+  (échéances à 90 jours), état des présences (même calcul que l'écran Synthèse),
+  congés, carrière, recrutement. Chaque rapport porte la permission de l'écran
+  correspondant. Entrée « Rapports » du menu → `{dashboard}/hr/rh`.
+- Tout cela reste **fermé à l'assistant** (test `test_carriere_et_recrutement_restent_fermes`).
+
 ### Démo ApprovalFlow — `/demo-approval`
 
 `app/demo-approval/page.tsx` — démonstration **mode 1** d'intégration du service

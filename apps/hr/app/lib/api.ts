@@ -533,3 +533,171 @@ export async function getSynthesePresences(debut: string, fin: string): Promise<
 
   return parseResponse(response);
 }
+
+// ── Suivi de carrière ──────────────────────────────────────────────────────
+
+export type TypeEvenement = "EVALUATION" | "FORMATION" | "SANCTION" | "DEPART";
+
+export interface EvenementCarriere {
+  id: number;
+  employee_id: number;
+  employee_name: string;
+  type_evenement: TypeEvenement;
+  type_libelle: string;
+  categorie: string;
+  categorie_libelle: string;
+  intitule: string;
+  date_debut: string;
+  date_fin: string | null;
+  resultat: string | null;
+  resultat_libelle: string | null;
+  organisme: string | null;
+  commentaire: string | null;
+  created_at: string;
+}
+
+export interface EvenementInput {
+  type_evenement: Exclude<TypeEvenement, "DEPART">;
+  categorie: string;
+  intitule: string;
+  date_debut: string;
+  date_fin?: string | null;
+  resultat?: string | null;
+  organisme?: string | null;
+  commentaire?: string | null;
+}
+
+export interface ReferencesCarriere {
+  types: Option[];
+  categories: Record<TypeEvenement, Option[]>;
+  appreciations: Option[];
+  statuts_formation: Option[];
+}
+
+export async function getReferencesCarriere(): Promise<ReferencesCarriere> {
+  return parseResponse(await apiFetch("/api/carriere/references"));
+}
+
+export async function listCarriereAgent(employeeId: number): Promise<EvenementCarriere[]> {
+  return parseResponse(await apiFetch(`/api/employees/${employeeId}/carriere`));
+}
+
+export async function listEvenements(type: TypeEvenement | "", annee: number): Promise<EvenementCarriere[]> {
+  const params = new URLSearchParams({ annee: String(annee) });
+  if (type) params.set("type_evenement", type);
+  return parseResponse(await apiFetch(`/api/carriere?${params}`));
+}
+
+export async function createEvenement(employeeId: number, data: EvenementInput): Promise<EvenementCarriere> {
+  return parseResponse(await apiFetch(`/api/employees/${employeeId}/carriere`, { method: "POST", body: data }));
+}
+
+export async function updateEvenement(
+  id: number,
+  data: Partial<Omit<EvenementInput, "type_evenement">>
+): Promise<EvenementCarriere> {
+  return parseResponse(await apiFetch(`/api/carriere/${id}`, { method: "PATCH", body: data }));
+}
+
+export async function deleteEvenement(id: number): Promise<void> {
+  const response = await apiFetch(`/api/carriere/${id}`, { method: "DELETE" });
+  if (!response.ok) await parseResponse(response);
+}
+
+export async function enregistrerDepart(
+  employeeId: number,
+  data: { categorie: string; date_depart: string; commentaire?: string | null }
+): Promise<EvenementCarriere> {
+  return parseResponse(await apiFetch(`/api/employees/${employeeId}/depart`, { method: "POST", body: data }));
+}
+
+// ── Recrutement ────────────────────────────────────────────────────────────
+
+export type StatutPoste = "OUVERT" | "POURVU" | "FERME";
+export type EtapeCandidature = "RECUE" | "PRESELECTIONNEE" | "ENTRETIEN" | "RETENUE" | "EMBAUCHEE" | "REFUSEE";
+
+export interface Poste {
+  id: number;
+  intitule: string;
+  fonction_id: number | null;
+  fonction_name: string | null;
+  group_id: number | null;
+  group_name: string | null;
+  nombre_postes: number;
+  description: string | null;
+  statut: StatutPoste;
+  statut_libelle: string;
+  date_ouverture: string;
+  date_limite: string | null;
+  candidatures: number;
+  par_etape: Record<EtapeCandidature, number>;
+}
+
+export interface PosteInput {
+  intitule: string;
+  fonction_id?: number | null;
+  group_id?: number | null;
+  nombre_postes?: number;
+  description?: string | null;
+  date_limite?: string | null;
+}
+
+export interface Candidature {
+  id: number;
+  poste_id: number;
+  prenom: string;
+  nom: string;
+  email: string | null;
+  telephone: string | null;
+  etape: EtapeCandidature;
+  etape_libelle: string;
+  notes: string | null;
+  date_reception: string;
+  employee_id: number | null;
+}
+
+export interface CandidatureInput {
+  prenom: string;
+  nom: string;
+  email?: string | null;
+  telephone?: string | null;
+  notes?: string | null;
+}
+
+export async function getReferencesRecrutement(): Promise<{ statuts: Option[]; etapes: Option[] }> {
+  return parseResponse(await apiFetch("/api/recrutement/references"));
+}
+
+export async function listPostes(): Promise<Poste[]> {
+  return parseResponse(await apiFetch("/api/postes"));
+}
+
+export async function createPoste(data: PosteInput): Promise<Poste> {
+  return parseResponse(await apiFetch("/api/postes", { method: "POST", body: data }));
+}
+
+export async function updatePoste(id: number, data: Partial<PosteInput> & { statut?: StatutPoste }): Promise<Poste> {
+  return parseResponse(await apiFetch(`/api/postes/${id}`, { method: "PATCH", body: data }));
+}
+
+export async function listCandidatures(posteId: number): Promise<Candidature[]> {
+  return parseResponse(await apiFetch(`/api/postes/${posteId}/candidatures`));
+}
+
+export async function createCandidature(posteId: number, data: CandidatureInput): Promise<Candidature> {
+  return parseResponse(await apiFetch(`/api/postes/${posteId}/candidatures`, { method: "POST", body: data }));
+}
+
+export async function updateCandidature(
+  id: number,
+  data: Partial<CandidatureInput> & { etape?: EtapeCandidature }
+): Promise<Candidature> {
+  return parseResponse(await apiFetch(`/api/candidatures/${id}`, { method: "PATCH", body: data }));
+}
+
+export async function embaucherCandidature(
+  id: number,
+  data: { email?: string | null; group_id?: number | null; matricule?: string | null; date_embauche?: string | null }
+): Promise<Candidature> {
+  return parseResponse(await apiFetch(`/api/candidatures/${id}/embaucher`, { method: "POST", body: data }));
+}

@@ -1,0 +1,15 @@
+import { NextRequest } from "next/server";
+import { forwardToBackend } from "@repo/network/server";
+
+const HR_API_URL = process.env.HR_API_URL!;
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  return forwardToBackend(request, HR_API_URL, `/hr/carriere/${id}`);
+}
+
+export async function DELETE(request: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  return forwardToBackend(request, HR_API_URL, `/hr/carriere/${id}`);
+}

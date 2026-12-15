@@ -14,6 +14,7 @@ import {
   SupervisorAccountOutlined,
   Inventory2Outlined,
   UnarchiveOutlined,
+  LogoutOutlined,
 } from "@mui/icons-material";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@repo/ui/ConfirmDialog";
@@ -42,6 +43,8 @@ import { EmployeeGeneralEditDrawer } from "@/components/EmployeeGeneralEditDrawe
 import { EmployeeBasicInfoEditDrawer } from "@/components/EmployeeBasicInfoEditDrawer";
 import { EmployeeDossierEditDrawer } from "@/components/EmployeeDossierEditDrawer";
 import { AccountLinkDrawer } from "@/components/AccountLinkDrawer";
+import { DepartDrawer, EmployeeCarriere } from "@/components/EmployeeCarriere";
+import { getReferencesCarriere, type ReferencesCarriere } from "@/app/lib/api";
 import {
   EmployeeDocumentUploadDrawer,
   DOCUMENT_CATEGORIES,
@@ -159,6 +162,8 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
   const canViewContracts = can("hr.contracts.view");
   const canManageContracts = can("hr.contracts.manage");
   const canViewLeaves = can("hr.leaves.view");
+  const canViewCareer = can("hr.careers.view");
+  const canManageCareer = can("hr.careers.manage");
 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [manager, setManager] = useState<EmployeeSummary | null>(null);
@@ -172,6 +177,9 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
   const [archivage, setArchivage] = useState<{ motif: string; busy: boolean } | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [conges, setConges] = useState<Conge[] | null>(null);
+  const [refsCarriere, setRefsCarriere] = useState<ReferencesCarriere | null>(null);
+  const [showDepart, setShowDepart] = useState(false);
+  const [carriereVersion, setCarriereVersion] = useState(0);
 
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
@@ -230,6 +238,11 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
       )
       .finally(() => setContractsLoading(false));
   }, [employeeId, canViewContracts]);
+
+  useEffect(() => {
+    if (!canViewCareer) return;
+    getReferencesCarriere().then(setRefsCarriere).catch(() => {});
+  }, [canViewCareer]);
 
   useEffect(() => {
     if (!canViewLeaves) return;
@@ -687,6 +700,15 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
               Compte lié
             </span>
           )}
+          {canManageCareer && !archived && refsCarriere && (
+            <button
+              onClick={() => setShowDepart(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-outline-soft bg-surface-container-lowest text-body-sm font-semibold text-on-surface-variant hover:bg-surface-container-low transition-colors"
+            >
+              <LogoutOutlined style={{ fontSize: 16 }} />
+              Départ
+            </button>
+          )}
           {canManage && (
             <button
               onClick={() => (archived ? handleUnarchive() : setArchivage({ motif: "", busy: false }))}
@@ -725,9 +747,38 @@ export function EmployeeDetailView({ employeeId }: { employeeId: number }) {
           { key: "infos", label: "Infos", content: infosTab },
           { key: "contrats", label: "Contrats", content: contratsTab },
           ...(canViewLeaves ? [{ key: "conges", label: "Congés", content: congesTab }] : []),
+          ...(canViewCareer
+            ? [
+                {
+                  key: "carriere",
+                  label: "Carrière",
+                  content: (
+                    <EmployeeCarriere
+                      key={carriereVersion}
+                      employeeId={employeeId}
+                      canManage={canManageCareer}
+                      refs={refsCarriere}
+                    />
+                  ),
+                },
+              ]
+            : []),
           { key: "documents", label: "Documents", content: documentsTab },
         ]}
       />
+
+      {showDepart && refsCarriere && (
+        <DepartDrawer
+          employeeId={employeeId}
+          employeeName={fullName}
+          refs={refsCarriere}
+          onClose={() => setShowDepart(false)}
+          onDone={() => {
+            getEmployee(employeeId).then(setEmployee).catch(() => {});
+            setCarriereVersion((v) => v + 1);
+          }}
+        />
+      )}
 
       {showDossierEdit && (
         <EmployeeDossierEditDrawer

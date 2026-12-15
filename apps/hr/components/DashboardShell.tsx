@@ -20,6 +20,9 @@ import {
   EventAvailableOutlined,
   FactCheckOutlined,
   BadgeOutlined,
+  WorkOutlineOutlined,
+  TimelineOutlined,
+  InsightsOutlined,
 } from "@mui/icons-material";
 import type { NavItem } from "@repo/ui/types/shell";
 import { menuDeSession } from "@repo/ui/shell/AccueilApp";
@@ -39,6 +42,11 @@ export const NAV_ITEMS: NavItem[] = [
   // propre dossier. La page montre le reste à qui a `hr.leaves.view`.
   { label: "Congés", href: "/conges", icon: <EventAvailableOutlined style={{ fontSize: 20 }} /> },
   { label: "Présences", href: "/presences", icon: <FactCheckOutlined style={{ fontSize: 20 }} />, permission: "hr.attendance.view" },
+  { label: "Carrière", href: "/carriere", icon: <TimelineOutlined style={{ fontSize: 20 }} />, permission: "hr.careers.view" },
+  { label: "Recrutement", href: "/recrutement", icon: <WorkOutlineOutlined style={{ fontSize: 20 }} />, permission: "hr.recruitment.view" },
+  // Les rapports RH vivent dans l'app dashboard (contrat de reporting) : un lien,
+  // pas une seconde implémentation des mêmes chiffres.
+  { label: "Rapports", href: `${domaineDepose("dashboard") ?? process.env.NEXT_PUBLIC_AUTH_API_DASHBOARD_DOMAIN ?? "http://localhost:3012"}/hr/rh`, icon: <InsightsOutlined style={{ fontSize: 20 }} />, permission: "hr.employees.view" },
   { label: "Paramètres", href: "/parametres", icon: <SettingsOutlined style={{ fontSize: 20 }} />, permission: "hr.contracts.manage" },
 ];
 
